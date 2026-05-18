@@ -1,0 +1,967 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>成績管理アプリ</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts & Lucide Icons -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;800&display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/lucide@latest"></script>
+  
+  <style>
+    body {
+      font-family: 'Noto Sans JP', sans-serif;
+      background-color: #f3f4f6;
+      -webkit-tap-highlight-color: transparent;
+    }
+    /* GoogleサイトやiPadの表示に最適化するための横スクロール対応とフォント自動縮小 */
+    .table-responsive {
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+    .subject-text {
+      font-size: 0.8rem;
+      white-space: nowrap;
+      word-break: keep-all;
+    }
+    @media (min-width: 768px) {
+      .subject-text {
+        font-size: 0.9rem;
+      }
+    }
+    /* ボタンのアクティブ時のフィードバック */
+    .tap-effect:active {
+      transform: scale(0.97);
+      opacity: 0.9;
+    }
+    /* プレースホルダーのカラー調整 */
+    input::placeholder {
+      color: #9ca3af;
+      font-size: 0.75rem;
+    }
+    /* Chrome, Safari, Edge, Opera の矢印を非表示に */
+    input::-webkit-outer-spin-button,
+    input::-webkit-inner-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    /* Firefox */
+    input[type=number] {
+      -moz-appearance: textfield;
+    }
+  </style>
+</head>
+<body class="p-2 sm:p-4 text-gray-800">
+
+  <div id="app" class="max-w-7xl mx-auto bg-white rounded-2xl shadow-xl border border-gray-100 overflow-hidden min-h-[90vh] flex flex-col">
+    
+    <!-- 1. ログイン画面 -->
+    <div id="login-screen" class="flex-grow flex flex-col justify-center items-center p-6 bg-gradient-to-br from-indigo-50 to-blue-50">
+      <div class="w-full max-w-md bg-white rounded-2xl shadow-lg border border-gray-100 p-8">
+        <div class="text-center mb-8">
+          <div class="inline-flex p-3 bg-indigo-100 text-indigo-600 rounded-full mb-3">
+            <i data-lucide="graduation-cap" class="w-8 h-8"></i>
+          </div>
+          <h1 class="text-2xl font-bold text-gray-900">成績管理システム</h1>
+          <p class="text-xs text-gray-500 mt-1">1年間の成績をスマートに記録・シミュレーション</p>
+        </div>
+
+        <!-- ネイティブのform要素にすることでiPadの決定キーやタップが100%効く構造へ -->
+        <form id="login-form" class="space-y-4" onsubmit="return false;">
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">パスワード</label>
+            <div class="relative">
+              <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-gray-400">
+                <i data-lucide="lock" class="w-5 h-5"></i>
+              </span>
+              <input type="text" id="login-password" placeholder="配布されたパスワードを入力" 
+                autocapitalize="none" autocorrect="off" autocomplete="off" spellcheck="false"
+                class="block w-full pl-10 pr-3 py-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-lg">
+            </div>
+          </div>
+
+          <div id="login-error" class="hidden text-red-500 text-sm text-center font-medium bg-red-50 p-2 rounded-lg border border-red-100">
+            パスワードが正しくありません。
+          </div>
+
+          <!-- type="submit" にすることでiOS SafariのiFrameバグを回避 -->
+          <button id="btn-login" type="submit" class="tap-effect w-full py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl shadow-md hover:shadow-lg transition-all duration-200 flex items-center justify-center gap-2 cursor-pointer touch-manipulation">
+            ログイン <i data-lucide="arrow-right" class="w-5 h-5"></i>
+          </button>
+        </form>
+      </div>
+    </div>
+
+    <!-- 2. メイン画面 (ログイン後) -->
+    <div id="main-screen" class="hidden flex flex-col flex-grow">
+      
+      <!-- ヘッダーエリア -->
+      <header class="bg-gradient-to-r from-indigo-700 to-indigo-900 text-white px-4 py-4 sm:px-6 shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="bg-white/10 p-2 rounded-lg">
+            <i data-lucide="clipboard-list" class="w-6 h-6"></i>
+          </div>
+          <div>
+            <h2 class="text-lg sm:text-xl font-bold tracking-wide">成績管理ダッシュボード</h2>
+            <div class="flex items-center gap-2 mt-0.5">
+              <span id="display-user-role" class="bg-indigo-500/30 text-indigo-200 text-[10px] px-2 py-0.5 rounded font-bold border border-indigo-500/20"></span>
+              <span id="display-user-info" class="text-xs font-bold text-indigo-100"></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 教員モード用の生徒選択 -->
+        <div id="teacher-selector-container" class="hidden flex items-center gap-2 bg-indigo-800/60 p-1.5 rounded-xl border border-indigo-700">
+          <label class="text-xs font-bold text-indigo-200 ml-1">生徒データ切替:</label>
+          <select id="teacher-student-select" class="bg-indigo-900 text-white text-sm font-semibold rounded-lg border border-indigo-700 px-2 py-1 focus:outline-none focus:ring-1 focus:ring-white">
+            <!-- 動的に生成 -->
+          </select>
+        </div>
+
+        <!-- アクションボタン -->
+        <div class="flex items-center gap-2 justify-end">
+          <span id="save-status" class="text-xs text-indigo-200 bg-indigo-800/50 px-2.5 py-1 rounded-full border border-indigo-700 flex items-center gap-1">
+            <span class="w-2 h-2 rounded-full bg-green-400"></span>
+            保存済
+          </span>
+          <button id="btn-logout" class="tap-effect bg-white/10 hover:bg-white/20 px-3 py-1.5 rounded-lg text-xs font-semibold tracking-wide transition border border-white/10 flex items-center gap-1 touch-manipulation">
+            <i data-lucide="log-out" class="w-3.5 h-3.5"></i> ログアウト
+          </button>
+        </div>
+      </header>
+
+      <!-- 全体サマリー & 目標設定ボード -->
+      <section class="p-3 sm:p-4 bg-slate-50 border-b border-gray-100 grid grid-cols-1 md:grid-cols-12 gap-4">
+        
+        <!-- 現在の評定平均メーター -->
+        <div class="md:col-span-4 bg-white p-4 rounded-xl shadow-sm border border-gray-100 flex flex-col justify-between">
+          <div class="flex items-center justify-between mb-2">
+            <h3 class="text-sm font-bold text-gray-500">現在の全科目の評定平均</h3>
+            <span class="text-indigo-600 bg-indigo-50 p-1 rounded-full"><i data-lucide="trending-up" class="w-4 h-4"></i></span>
+          </div>
+          <div class="flex items-baseline gap-2">
+            <span id="total-gpa-display" class="text-4xl sm:text-5xl font-extrabold text-indigo-700">0.00</span>
+            <span class="text-gray-400 font-medium">/ 5.00</span>
+          </div>
+          <p class="text-[11px] text-gray-400 mt-2">※全科目の評定平均の平均値です（保健・体育を含む全14科目）</p>
+        </div>
+
+        <!-- 目標評定平均の統合サマリー -->
+        <div class="md:col-span-8 bg-white p-4 rounded-xl shadow-sm border border-gray-100 flex flex-col justify-between">
+          <div class="flex items-center justify-between mb-2">
+            <h3 class="text-sm font-bold text-gray-500">目標との差・総合シミュレーション</h3>
+            <span class="text-emerald-600 bg-emerald-50 p-1 rounded-full"><i data-lucide="line-chart" class="w-4 h-4"></i></span>
+          </div>
+          
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 py-2">
+            <div class="bg-slate-50 p-2.5 rounded-lg text-center">
+              <span class="block text-[10px] text-gray-400 font-bold">目標評定の平均</span>
+              <span id="target-gpa-average" class="text-xl sm:text-2xl font-extrabold text-emerald-600">0.00</span>
+            </div>
+            <div class="bg-slate-50 p-2.5 rounded-lg text-center">
+              <span class="block text-[10px] text-gray-400 font-bold">現状との差</span>
+              <span id="gpa-difference" class="text-xl sm:text-2xl font-extrabold">0.00</span>
+            </div>
+            <div class="col-span-2 sm:col-span-1 bg-slate-50 p-2.5 rounded-lg text-center flex flex-col justify-center">
+              <span id="gpa-target-status-text" class="text-xs font-bold text-gray-700">データを入力してください</span>
+            </div>
+          </div>
+
+          <div class="text-[11px] text-gray-500 border-t border-dashed border-gray-100 pt-2 flex items-start gap-1">
+            <i data-lucide="info" class="w-3.5 h-3.5 text-indigo-500 shrink-0 mt-0.5"></i>
+            <span>各教科の残り考査でどれだけの点数が必要かは、以下の各教科カード右側にある「目標シミュレーター」にていつでも確認・自動計算できます。</span>
+          </div>
+        </div>
+
+      </section>
+
+      <!-- メインの成績入力テーブル -->
+      <main class="flex-grow p-2 sm:p-4">
+        
+        <!-- テーブルコンテナ -->
+        <div class="bg-white rounded-xl shadow-md border border-gray-200 overflow-hidden">
+          
+          <div class="table-responsive">
+            <table class="w-full text-left border-collapse min-w-[1000px]">
+              <thead>
+                <tr class="bg-slate-100 text-slate-700 text-xs font-bold border-b border-gray-200">
+                  <th class="p-3 w-[120px] sticky left-0 bg-slate-100 z-10 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.1)]">科目名</th>
+                  <th class="p-2 text-center w-[60px] bg-indigo-50 text-indigo-900 border-r border-indigo-100">目標評定</th>
+                  <th class="p-2 text-center w-[60px] bg-slate-200 text-slate-800 border-r border-slate-300">評定</th>
+                  <th class="p-2 text-center" colspan="2" style="background-color: #fef3c7;">1学期中間</th>
+                  <th class="p-2 text-center" colspan="2" style="background-color: #fde68a;">1学期期末</th>
+                  <th class="p-2 text-center" colspan="2" style="background-color: #dbeafe;">2学期中間</th>
+                  <th class="p-2 text-center" colspan="2" style="background-color: #bfdbfe;">2学期期末</th>
+                  <th class="p-2 text-center" colspan="2" style="background-color: #dcfce7;">学年末</th>
+                  <th class="p-3 w-[220px] bg-purple-50 text-purple-950">目標達成シミュレーター</th>
+                </tr>
+                <tr class="bg-slate-50 text-slate-500 text-[10px] border-b border-gray-200">
+                  <th class="p-2 sticky left-0 bg-slate-50 z-10 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.1)]">（全14科目）</th>
+                  <th class="p-1 text-center bg-indigo-50 border-r border-indigo-100">設定</th>
+                  <th class="p-1 text-center bg-slate-200 border-r border-slate-300">自動</th>
+                  <!-- 1中 -->
+                  <th class="p-1 text-center w-[55px]" style="background-color: #fef8e7;">評点</th>
+                  <th class="p-1 text-center w-[55px] border-r border-amber-200" style="background-color: #fef8e7;">素点</th>
+                  <!-- 1期 -->
+                  <th class="p-1 text-center w-[55px]" style="background-color: #fef2c7;">評点</th>
+                  <th class="p-1 text-center w-[55px] border-r border-amber-300" style="background-color: #fef2c7;">素点</th>
+                  <!-- 2中 -->
+                  <th class="p-1 text-center w-[55px]" style="background-color: #eff6ff;">評点</th>
+                  <th class="p-1 text-center w-[55px] border-r border-blue-200" style="background-color: #eff6ff;">素点</th>
+                  <!-- 2期 -->
+                  <th class="p-1 text-center w-[55px]" style="background-color: #e0f2fe;">評点</th>
+                  <th class="p-1 text-center w-[55px] border-r border-blue-300" style="background-color: #e0f2fe;">素点</th>
+                  <!-- 学末 -->
+                  <th class="p-1 text-center w-[55px]" style="background-color: #f0fdf4;">評点</th>
+                  <th class="p-1 text-center w-[55px] border-r border-green-200" style="background-color: #f0fdf4;">素点</th>
+                  <th class="p-2 bg-purple-50">目標達成に必要なスコア</th>
+                </tr>
+              </thead>
+              <tbody id="grade-table-body" class="divide-y divide-gray-100">
+                <!-- JavaScriptで科目を自動生成 -->
+              </tbody>
+            </table>
+          </div>
+
+        </div>
+
+      </main>
+
+      <!-- フッター -->
+      <footer class="mt-auto py-4 px-6 bg-slate-100 border-t border-gray-200 flex flex-col sm:flex-row items-center justify-between text-xs text-gray-400 gap-2">
+        <span>© 2026 成績管理システム - 各自のiPadから自由に変更できます（変更時に自動保存）</span>
+        <div class="flex items-center gap-3">
+          <span>評定基準: 80〜100=5 / 65〜79=4 / 45〜64=3 / 35〜44=2 / 0〜34=1</span>
+        </div>
+      </footer>
+
+    </div>
+
+  </div>
+
+  <!-- Firebase SDK Modules (Unified CDN) -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInWithCustomToken, signInAnonymously, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, setDoc, getDoc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // --- 安全なストレージアクセスクラス (Googleサイト埋め込み時、localStorageアクセス拒否エラーを完全に抑止する) ---
+    // インメモリフォールバックを備え、iFrameブロック下でもクラッシュを防ぎます
+    const memoryStorage = {};
+    const safeStorage = {
+      getItem: (key) => {
+        try {
+          return localStorage.getItem(key);
+        } catch (e) {
+          return memoryStorage[key] || null;
+        }
+      },
+      setItem: (key, value) => {
+        try {
+          localStorage.setItem(key, value);
+        } catch (e) {
+          memoryStorage[key] = String(value);
+        }
+      },
+      removeItem: (key) => {
+        try {
+          localStorage.removeItem(key);
+        } catch (e) {
+          delete memoryStorage[key];
+        }
+      }
+    };
+
+    // --- パスワード・出席番号データ ---
+    const userDatabase = {
+      "k9n2v5px": { id: 1, name: "1番" },
+      "m7b4r1tw": { id: 2, name: "2番" },
+      "h2j8d6ny": { id: 3, name: "3番" },
+      "p5s3f9qz": { id: 4, name: "4番" },
+      "g8k1m4xc": { id: 5, name: "5番" },
+      "b3n7v2pr": { id: 6, name: "6番" },
+      "w6d4t1ks": { id: 7, name: "7番" },
+      "y9m2h5jb": { id: 8, name: "8番" },
+      "f4r7s3nq": { id: 9, name: "9番" },
+      "x1v8b6mw": { id: 10, name: "10番" },
+      "t5k3d9pz": { id: 11, name: "11番" },
+      "c7j2g4rx": { id: 12, name: "12番" },
+      "n9f6s1hv": { id: 13, name: "13番" },
+      "q2w8m5bt": { id: 14, name: "14番" },
+      "z4p7k3dy": { id: 15, name: "15番" },
+      "s1v9r6nc": { id: 16, name: "16番" },
+      "h5m3b2tw": { id: 17, name: "17番" },
+      "j8d4f7ks": { id: 18, name: "18番" },
+      "v2n9g5px": { id: 19, name: "19番" },
+      "r6t1w4yb": { id: 20, name: "20番" },
+      "m3k8s5qz": { id: 21, name: "21番" },
+      "b7f2n4hc": { id: 22, name: "22番" },
+      "p9d1v6rt": { id: 23, name: "23番" },
+      "x4g7m2wj": { id: 24, name: "24番" },
+      "k5s3b9ny": { id: 25, name: "25番" },
+      "BCid0500": { id: 99, name: "教員", isTeacher: true }
+    };
+
+    // --- 科目リストの定義 ---
+    const SUBJECTS = [
+      { id: "logic_japanese", name: "論理国語" },
+      { id: "lit_japanese", name: "文学国語" },
+      { id: "classic_japanese", name: "古典探究" },
+      { id: "geography", name: "地理総合" },
+      { id: "public", name: "公共" },
+      { id: "math2", name: "数学Ⅱ" },
+      { id: "mathb", name: "数学B" },
+      { id: "physics_basic", name: "物理基礎" },
+      { id: "chemistry", name: "化学" },
+      { id: "biology_basic", name: "生物基礎" },
+      { id: "english_comm", name: "英語コミュ" },
+      { id: "logic_express", name: "論理・表現Ⅱ" },
+      { id: "physical_edu", name: "体育", noMid: true, noRaw: true }, // 中間なし、素点なし
+      { id: "health_edu", name: "保健", noMid: true } // 中間なし
+    ];
+
+    // 考査種別のキー
+    const EXAMS = ["mid1", "term1", "mid2", "term2", "final"];
+
+    // --- Firebase設定 ---
+    const firebaseConfig = JSON.parse(__firebase_config);
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'grade-manager-app';
+
+    // --- アプリのグローバル状態管理 ---
+    let currentUser = null; // authの状態
+    let loggedInUserInfo = null; // userDatabaseの情報
+    let activeStudentId = null; // 現在編集・閲覧している生徒のID
+    let studentData = {}; // ローカルに保持する現在編集中の生徒データ
+    let isTeacherMode = false;
+    let dataUnsubscribe = null;
+
+    // --- UIエレメントの取得 ---
+    const loginScreen = document.getElementById("login-screen");
+    const mainScreen = document.getElementById("main-screen");
+    const loginForm = document.getElementById("login-form");
+    const loginPasswordInput = document.getElementById("login-password");
+    const loginError = document.getElementById("login-error");
+    
+    const displayUserRole = document.getElementById("display-user-role");
+    const displayUserInfo = document.getElementById("display-user-info");
+    const teacherSelectorContainer = document.getElementById("teacher-selector-container");
+    const teacherStudentSelect = document.getElementById("teacher-student-select");
+    const btnLogout = document.getElementById("btn-logout");
+    const saveStatus = document.getElementById("save-status");
+    
+    const totalGpaDisplay = document.getElementById("total-gpa-display");
+    const targetGpaAverage = document.getElementById("target-gpa-average");
+    const gpaDifference = document.getElementById("gpa-difference");
+    const gpaTargetStatusText = document.getElementById("gpa-target-status-text");
+    const gradeTableBody = document.getElementById("grade-table-body");
+
+    // Lucideアイコンを初期化
+    lucide.createIcons();
+
+    // --- 初期ログイン・セッション設定 ---
+    const initAuth = async () => {
+      try {
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(auth);
+        }
+      } catch (error) {
+        console.error("Auth initialization failed:", error);
+      }
+    };
+    initAuth();
+
+    // 認証監視
+    onAuthStateChanged(auth, (user) => {
+      currentUser = user;
+      if (user) {
+        // 安全なストレージアクセサーを経由
+        const savedPass = safeStorage.getItem("grade_app_pass");
+        if (savedPass && userDatabase[savedPass]) {
+          login(savedPass);
+        }
+      } else {
+        showLoginScreen();
+      }
+    });
+
+    // --- ログイン処理 ---
+    const login = (password) => {
+      if (!password) return;
+      
+      const userInfo = userDatabase[password];
+      if (!userInfo) {
+        loginError.classList.remove("hidden");
+        return;
+      }
+
+      loginError.classList.add("hidden");
+      
+      // 安全なストレージアクセサーを使って値を保持
+      safeStorage.setItem("grade_app_pass", password);
+      
+      loggedInUserInfo = userInfo;
+      isTeacherMode = !!userInfo.isTeacher;
+
+      // キーボードを強制的に閉じる(iPadでのフォーカス残りを防ぐ)
+      document.activeElement?.blur();
+
+      // 画面切り替え
+      loginScreen.classList.add("hidden");
+      mainScreen.classList.remove("hidden");
+
+      // ヘッダー表示調整
+      if (isTeacherMode) {
+        displayUserRole.textContent = "教員アカウント";
+        displayUserRole.className = "bg-rose-500/30 text-rose-200 text-[10px] px-2 py-0.5 rounded font-bold border border-rose-500/20";
+        displayUserInfo.textContent = "全生徒データの閲覧・編集権限";
+        teacherSelectorContainer.classList.remove("hidden");
+        
+        setupTeacherStudentSelector();
+        activeStudentId = "student_1";
+        teacherStudentSelect.value = "student_1";
+      } else {
+        displayUserRole.textContent = `出席番号 ${userInfo.id}番`;
+        displayUserRole.className = "bg-indigo-500/30 text-indigo-200 text-[10px] px-2 py-0.5 rounded font-bold border border-indigo-500/20";
+        displayUserInfo.textContent = "生徒用マイページ";
+        teacherSelectorContainer.classList.add("hidden");
+        activeStudentId = `student_${userInfo.id}`;
+      }
+
+      // テーブル行を動的に生成
+      renderGradeTable();
+
+      // Firestoreからのデータ読み込み＆同期開始
+      startDataSync();
+    };
+
+    // --- 教員用セレクトボックス生成 ---
+    const setupTeacherStudentSelector = () => {
+      teacherStudentSelect.innerHTML = "";
+      for (let i = 1; i <= 25; i++) {
+        const option = document.createElement("option");
+        option.value = `student_${i}`;
+        option.textContent = `${i}番の生徒データ`;
+        teacherStudentSelect.appendChild(option);
+      }
+    };
+
+    // 教員が生徒を切り替えた時の処理
+    teacherStudentSelect.addEventListener("change", (e) => {
+      activeStudentId = e.target.value;
+      loadStudentData(activeStudentId);
+    });
+
+    // ログアウト処理
+    const logout = async () => {
+      safeStorage.removeItem("grade_app_pass");
+      loggedInUserInfo = null;
+      activeStudentId = null;
+      studentData = {};
+      isTeacherMode = false;
+      await signOut(auth);
+      showLoginScreen();
+    };
+
+    const showLoginScreen = () => {
+      loginScreen.classList.remove("hidden");
+      mainScreen.classList.add("hidden");
+      loginPasswordInput.value = "";
+    };
+
+    // --- iPad/Googleサイト完全対応ログインハンドラ ---
+    loginForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const pwd = loginPasswordInput.value.trim();
+      login(pwd);
+    });
+
+    btnLogout.addEventListener("click", (e) => {
+      e.preventDefault();
+      logout();
+    });
+
+    // --- 成績判定ロジック ---
+    const calculateGradeFromScore = (score) => {
+      if (score === null || score === undefined || score === '') return null;
+      const num = Number(score);
+      if (isNaN(num)) return null;
+      if (num >= 80) return 5;
+      if (num >= 65) return 4;
+      if (num >= 45) return 3;
+      if (num >= 35) return 2;
+      return 1;
+    };
+
+    // --- テーブル描画 & 構築 ---
+    const renderGradeTable = () => {
+      gradeTableBody.innerHTML = "";
+      
+      SUBJECTS.forEach((subject) => {
+        const row = document.createElement("tr");
+        row.className = "hover:bg-slate-50/50 transition-colors duration-150";
+        row.id = `row-${subject.id}`;
+        
+        // 1. 科目名 (スクロール時固定)
+        let html = `
+          <td class="p-3 font-bold sticky left-0 bg-white z-10 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.1)] border-r border-gray-100 flex flex-col justify-center min-h-[64px]" style="min-width: 120px; max-width: 120px;">
+            <span class="subject-text text-gray-900">${subject.name}</span>
+          </td>
+        `;
+
+        // 2. 目標評定設定 (手入力 + △▽ボタン)
+        html += `
+          <td class="p-2 text-center bg-indigo-50/40 border-r border-indigo-100 align-middle" style="min-width: 80px;">
+            <div class="flex items-center justify-center gap-0.5">
+              <input type="number" step="0.1" min="1.0" max="5.0" placeholder="5.0"
+                id="target-${subject.id}" 
+                data-subject="${subject.id}"
+                class="target-gpa-input w-10 text-center font-bold text-indigo-700 bg-white border border-indigo-200 rounded py-1 text-xs focus:ring-1 focus:ring-indigo-500 focus:outline-none">
+              <div class="flex flex-col">
+                <button type="button" data-action="up" data-subject="${subject.id}" class="btn-adjust text-indigo-500 hover:bg-indigo-100 rounded p-0.5 touch-manipulation"><i data-lucide="chevron-up" class="w-3 h-3"></i></button>
+                <button type="button" data-action="down" data-subject="${subject.id}" class="btn-adjust text-indigo-500 hover:bg-indigo-100 rounded p-0.5 touch-manipulation"><i data-lucide="chevron-down" class="w-3 h-3"></i></button>
+              </div>
+            </div>
+          </td>
+        `;
+
+        // 3. 評定（全考査の平均評点によって自動算出される年間評定）
+        html += `
+          <td class="p-2 text-center bg-slate-100 border-r border-slate-300 font-extrabold text-sm text-slate-700 align-middle" style="min-width: 55px;" id="current-rating-${subject.id}">
+            -
+          </td>
+        `;
+
+        // 4. 各考査の入力欄 (評点・素点)
+        EXAMS.forEach((exam) => {
+          const isMid = exam.includes("mid");
+          const isDisabledMid = isMid && subject.noMid;
+          const isNoRaw = exam && subject.noRaw;
+
+          // 評点用背景色
+          let scoreBg = "bg-white";
+          if (exam.startsWith("mid1")) scoreBg = "style='background-color: #fffbeb;'";
+          if (exam.startsWith("term1")) scoreBg = "style='background-color: #fffbeb;'";
+          if (exam.startsWith("mid2")) scoreBg = "style='background-color: #eff6ff;'";
+          if (exam.startsWith("term2")) scoreBg = "style='background-color: #f0f9ff;'";
+          if (exam.startsWith("final")) scoreBg = "style='background-color: #f0fdf4;'";
+
+          if (isDisabledMid) {
+            html += `
+              <td class="p-1 text-center align-middle" ${scoreBg} colspan="2">
+                <span class="text-[10px] text-gray-300 font-semibold tracking-wider block py-2">実施なし</span>
+              </td>
+            `;
+          } else {
+            // 評点入力
+            html += `
+              <td class="p-1 text-center align-middle" ${scoreBg}>
+                <div class="flex flex-col items-center">
+                  <input type="number" min="0" max="100" placeholder="評点"
+                    id="score-${subject.id}-${exam}"
+                    data-subject="${subject.id}"
+                    data-exam="${exam}"
+                    data-type="score"
+                    class="score-input w-[44px] text-center font-semibold border border-gray-200 rounded py-1 text-xs focus:ring-1 focus:ring-amber-400 focus:outline-none">
+                  <span id="grade-badge-${subject.id}-${exam}" class="hidden text-[8px] font-bold px-1 py-0.2 rounded mt-0.5"></span>
+                </div>
+              </td>
+            `;
+
+            // 素点入力
+            if (isNoRaw) {
+              html += `
+                <td class="p-1 text-center align-middle border-r border-gray-200" ${scoreBg}>
+                  <span class="text-[9px] text-gray-300 font-bold block">-</span>
+                </td>
+              `;
+            } else {
+              html += `
+                <td class="p-1 text-center align-middle border-r border-gray-200" ${scoreBg}>
+                  <input type="number" min="0" max="100" placeholder="素点"
+                    id="raw-${subject.id}-${exam}"
+                    data-subject="${subject.id}"
+                    data-exam="${exam}"
+                    data-type="raw"
+                    class="raw-input w-[44px] text-center text-gray-500 bg-slate-50 border border-gray-200 rounded py-1 text-xs focus:ring-1 focus:ring-slate-400 focus:outline-none">
+                </td>
+              `;
+            }
+          }
+        });
+
+        // 5. 目標達成シミュレーターカラム
+        html += `
+          <td class="p-3 bg-purple-50/50 align-middle" style="min-width: 220px;">
+            <div id="sim-${subject.id}" class="text-xs text-purple-950 font-medium space-y-1">
+              計算中...
+            </div>
+          </td>
+        `;
+
+        row.innerHTML = html;
+        gradeTableBody.appendChild(row);
+      });
+
+      bindInputEvents();
+      lucide.createIcons();
+    };
+
+    // --- イベントリスナーの紐付け ---
+    const bindInputEvents = () => {
+      document.querySelectorAll(".score-input, .raw-input").forEach((input) => {
+        input.addEventListener("change", handleInputChange);
+        input.addEventListener("blur", handleInputChange);
+      });
+
+      document.querySelectorAll(".target-gpa-input").forEach((input) => {
+        input.addEventListener("change", handleTargetGpaChange);
+        input.addEventListener("blur", handleTargetGpaChange);
+      });
+
+      // 目標設定の調節ボタン (△▽)
+      document.querySelectorAll(".btn-adjust").forEach((btn) => {
+        const handleAdjust = (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const targetBtn = e.currentTarget;
+          const action = targetBtn.getAttribute("data-action");
+          const subjectId = targetBtn.getAttribute("data-subject");
+          const input = document.getElementById(`target-${subjectId}`);
+          
+          let val = parseFloat(input.value) || 3.0;
+          if (action === "up") {
+            val = Math.min(5.0, val + 0.1);
+          } else if (action === "down") {
+            val = Math.max(1.0, val - 0.1);
+          }
+          
+          input.value = val.toFixed(1);
+          
+          const event = new Event('change', { bubbles: true });
+          input.dispatchEvent(event);
+        };
+
+        // clickとtouchstartの両方をバインドしつつ伝播を防ぐ
+        btn.addEventListener("touchstart", handleAdjust, { passive: false });
+        btn.addEventListener("click", handleAdjust);
+      });
+    };
+
+    // --- 入力ハンドリング & クラウド保存トリガー ---
+    const handleInputChange = (e) => {
+      const subject = e.target.getAttribute("data-subject");
+      const exam = e.target.getAttribute("data-exam");
+      const type = e.target.getAttribute("data-type");
+      const value = e.target.value === "" ? null : Number(e.target.value);
+
+      if (!studentData[subject]) studentData[subject] = {};
+      if (!studentData[subject][exam]) studentData[subject][exam] = {};
+
+      const oldValue = studentData[subject][exam][type];
+      if (oldValue === value) return;
+
+      studentData[subject][exam][type] = value;
+
+      updateRowVisuals(subject);
+      calculateAllGPA();
+      saveCurrentStudentData();
+    };
+
+    const handleTargetGpaChange = (e) => {
+      const subject = e.target.getAttribute("data-subject");
+      let value = e.target.value === "" ? null : parseFloat(e.target.value);
+
+      if (value !== null) {
+        if (value > 5.0) value = 5.0;
+        if (value < 1.0) value = 1.0;
+        e.target.value = value.toFixed(1);
+      }
+
+      if (!studentData[subject]) studentData[subject] = {};
+      
+      const oldValue = studentData[subject].target;
+      if (oldValue === value) return;
+
+      studentData[subject].target = value;
+
+      calculateAllGPA();
+      saveCurrentStudentData();
+    };
+
+    // --- 行ビジュアルの更新（評定バッジ、科目平均評定） ---
+    const updateRowVisuals = (subjectId) => {
+      const subject = SUBJECTS.find(s => s.id === subjectId);
+      if (!subject) return;
+
+      let scoreSum = 0;
+      let scoreCount = 0;
+
+      EXAMS.forEach((exam) => {
+        if (exam === "mid1" || exam === "mid2") {
+          if (subject.noMid) return;
+        }
+
+        const examData = studentData[subjectId]?.[exam] || {};
+        const score = examData.score;
+        const badge = document.getElementById(`grade-badge-${subjectId}-${exam}`);
+
+        // 各考査の入力値（評点）に対する、その回単体での評定を求めて表示
+        if (badge) {
+          const grade = calculateGradeFromScore(score);
+          if (grade !== null) {
+            badge.textContent = `評定 ${grade}`;
+            badge.classList.remove("hidden", "bg-red-100", "text-red-700", "bg-orange-100", "text-orange-700", "bg-yellow-100", "text-yellow-700", "bg-blue-100", "text-blue-700", "bg-green-100", "text-green-700");
+            
+            if (grade === 5) badge.classList.add("bg-green-100", "text-green-700");
+            else if (grade === 4) badge.classList.add("bg-blue-100", "text-blue-700");
+            else if (grade === 3) badge.classList.add("bg-yellow-100", "text-yellow-700");
+            else if (grade === 2) badge.classList.add("bg-orange-100", "text-orange-700");
+            else badge.classList.add("bg-red-100", "text-red-700");
+          } else {
+            badge.classList.add("hidden");
+          }
+        }
+
+        if (score !== null && score !== undefined && score !== '') {
+          scoreSum += Number(score);
+          scoreCount++;
+        }
+      });
+
+      const ratingCell = document.getElementById(`current-rating-${subjectId}`);
+      if (scoreCount > 0) {
+        const averageScore = scoreSum / scoreCount; // 小数点付きの正確な平均評点
+        // 四捨五入した平均評点によって最終評定を判定する
+        const finalGrade = calculateGradeFromScore(Math.round(averageScore));
+        ratingCell.textContent = finalGrade;
+        ratingCell.className = "p-2 text-center bg-indigo-50 border-r border-slate-300 font-extrabold text-sm text-indigo-700 align-middle";
+      } else {
+        ratingCell.textContent = "-";
+        ratingCell.className = "p-2 text-center bg-slate-100 border-r border-slate-300 font-extrabold text-sm text-slate-500 align-middle";
+      }
+    };
+
+    // --- 全体の評定平均 & シミュレーターの自動計算 ---
+    const calculateAllGPA = () => {
+      let totalGpaSum = 0;
+      let totalGpaCount = 0;
+      let targetGpaSum = 0;
+      let targetGpaCount = 0;
+
+      SUBJECTS.forEach((subject) => {
+        let scoreSum = 0;
+        let scoreCount = 0;
+
+        EXAMS.forEach((exam) => {
+          if (exam === "mid1" || exam === "mid2") {
+            if (subject.noMid) return;
+          }
+          const score = studentData[subject.id]?.[exam]?.score;
+          if (score !== null && score !== undefined && score !== '') {
+            scoreSum += Number(score);
+            scoreCount++;
+          }
+        });
+
+        let currentSubjectGrade = null;
+        if (scoreCount > 0) {
+          const avgScore = scoreSum / scoreCount;
+          currentSubjectGrade = calculateGradeFromScore(Math.round(avgScore));
+          totalGpaSum += currentSubjectGrade;
+          totalGpaCount++;
+        }
+
+        const targetGpa = studentData[subject.id]?.target || null;
+        if (targetGpa !== null) {
+          targetGpaSum += targetGpa;
+          targetGpaCount++;
+        }
+
+        const simCell = document.getElementById(`sim-${subject.id}`);
+        if (!simCell) return;
+
+        if (targetGpa === null) {
+          simCell.innerHTML = `<span class="text-gray-400 text-[10px]">目標を設定してください</span>`;
+          return;
+        }
+
+        const totalExamsForSubject = subject.noMid ? 3 : 5;
+        const remainingExamsCount = totalExamsForSubject - scoreCount;
+
+        if (remainingExamsCount <= 0) {
+          if (currentSubjectGrade !== null) {
+            const isAchieved = currentSubjectGrade >= targetGpa;
+            simCell.innerHTML = isAchieved 
+              ? `<span class="text-emerald-600 font-bold flex items-center gap-1"><i data-lucide="check-circle" class="w-3.5 h-3.5"></i> 目標達成！(最終評定: ${currentSubjectGrade})</span>`
+              : `<span class="text-rose-600 font-bold flex items-center gap-1"><i data-lucide="alert-circle" class="w-3.5 h-3.5"></i> 目標未達 (最終評定: ${currentSubjectGrade})</span>`;
+          } else {
+            simCell.innerHTML = `<span class="text-gray-400">データなし</span>`;
+          }
+          lucide.createIcons();
+          return;
+        }
+
+        let requiredAvgScore = 0;
+        if (targetGpa >= 4.5) requiredAvgScore = 80;
+        else if (targetGpa >= 3.5) requiredAvgScore = 65;
+        else if (targetGpa >= 2.5) requiredAvgScore = 45;
+        else if (targetGpa >= 1.5) requiredAvgScore = 35;
+        else requiredAvgScore = 0;
+
+        const totalRequiredScore = requiredAvgScore * totalExamsForSubject;
+        const remainingRequiredScore = totalRequiredScore - scoreSum;
+        const avgScoreNeeded = Math.ceil(remainingRequiredScore / remainingExamsCount);
+
+        if (avgScoreNeeded <= 0) {
+          simCell.innerHTML = `<span class="text-emerald-600 font-bold">安全圏！残りは0点でも目標達成可能です🎉</span>`;
+        } else if (avgScoreNeeded > 100) {
+          simCell.innerHTML = `<span class="text-rose-600 font-semibold">目標クリアには残り各${avgScoreNeeded}点必要（目標設定が非常に高めです）</span>`;
+        } else {
+          simCell.innerHTML = `
+            <div>残り <span class="font-bold text-indigo-700">${remainingExamsCount}回</span> の試験で</div>
+            <div>平均 <span class="text-sm font-extrabold text-amber-600 underline">${avgScoreNeeded}点</span> 以上が必要</div>
+          `;
+        }
+      });
+
+      const totalGpa = totalGpaCount > 0 ? (totalGpaSum / totalGpaCount) : 0;
+      totalGpaDisplay.textContent = totalGpa.toFixed(2);
+
+      const targetGpaAvgVal = targetGpaCount > 0 ? (targetGpaSum / targetGpaCount) : 0;
+      targetGpaAverage.textContent = targetGpaAvgVal.toFixed(2);
+
+      if (targetGpaAvgVal > 0) {
+        const diff = totalGpa - targetGpaAvgVal;
+        gpaDifference.textContent = (diff >= 0 ? "+" : "") + diff.toFixed(2);
+        
+        if (diff >= 0) {
+          gpaDifference.className = "text-xl sm:text-2xl font-extrabold text-emerald-600";
+          gpaTargetStatusText.innerHTML = `<span class="text-emerald-600 font-bold flex items-center justify-center gap-1"><i data-lucide="award" class="w-4 h-4"></i> 目標クリア中！</span><span class="text-[10px] text-gray-400 block mt-0.5">このペースを維持しましょう</span>`;
+        } else {
+          gpaDifference.className = "text-xl sm:text-2xl font-extrabold text-rose-500";
+          gpaTargetStatusText.innerHTML = `<span class="text-rose-500 font-bold flex items-center justify-center gap-1"><i data-lucide="trending-up" class="w-4 h-4"></i> あと ${Math.abs(diff).toFixed(2)} 必要</span><span class="text-[10px] text-gray-400 block mt-0.5">目標達成に向けて計画的に対策しよう</span>`;
+        }
+      } else {
+        gpaDifference.textContent = "0.00";
+        gpaDifference.className = "text-xl sm:text-2xl font-extrabold text-gray-400";
+        gpaTargetStatusText.innerHTML = `<span class="text-gray-400 text-xs">目標を設定してください</span>`;
+      }
+
+      lucide.createIcons();
+    };
+
+    // --- ローカルデータの画面入力フォームへの反映 ---
+    const fillFormWithData = () => {
+      SUBJECTS.forEach((subject) => {
+        const targetInput = document.getElementById(`target-${subject.id}`);
+        if (targetInput) {
+          targetInput.value = studentData[subject.id]?.target ? studentData[subject.id].target.toFixed(1) : "";
+        }
+
+        EXAMS.forEach((exam) => {
+          if (exam === "mid1" || exam === "mid2") {
+            if (subject.noMid) return;
+          }
+          const examData = studentData[subject.id]?.[exam] || {};
+          
+          const scoreInput = document.getElementById("score-" + subject.id + "-" + exam);
+          if (scoreInput) {
+            scoreInput.value = (examData.score !== undefined && examData.score !== null) ? examData.score : "";
+          }
+
+          const rawInput = document.getElementById("raw-" + subject.id + "-" + exam);
+          if (rawInput) {
+            rawInput.value = (examData.raw !== undefined && examData.raw !== null) ? examData.raw : "";
+          }
+        });
+
+        updateRowVisuals(subject.id);
+      });
+
+      calculateAllGPA();
+    };
+
+    // --- Firestore連携 ---
+    const startDataSync = () => {
+      if (dataUnsubscribe) {
+        dataUnsubscribe();
+      }
+
+      if (!currentUser) return;
+
+      const studentDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'student_scores', activeStudentId);
+
+      dataUnsubscribe = onSnapshot(studentDocRef, (docSnap) => {
+        if (docSnap.exists()) {
+          studentData = docSnap.data().records || {};
+        } else {
+          studentData = {};
+        }
+        fillFormWithData();
+      }, (error) => {
+        console.error("Firestore loading error:", error);
+      });
+    };
+
+    const loadStudentData = (studentId) => {
+      activeStudentId = studentId;
+      startDataSync();
+    };
+
+    const saveCurrentStudentData = async () => {
+      if (!currentUser || !activeStudentId) return;
+
+      showSaveStatus(true, "保存中...");
+
+      try {
+        const studentDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'student_scores', activeStudentId);
+        
+        await setDoc(studentDocRef, {
+          studentId: activeStudentId,
+          lastUpdated: new Date().toISOString(),
+          records: studentData
+        }, { merge: true });
+
+        showSaveStatus(false, "保存済");
+      } catch (error) {
+        console.error("Firestore save error:", error);
+        showSaveStatus(false, "保存に失敗しました", true);
+      }
+    };
+
+    const showSaveStatus = (loading, text, isError = false) => {
+      if (loading) {
+        saveStatus.innerHTML = `
+          <span class="w-2 h-2 rounded-full bg-amber-400 animate-ping"></span>
+          ${text}
+        `;
+        saveStatus.className = "text-xs text-amber-200 bg-amber-800/50 px-2.5 py-1 rounded-full border border-amber-700 flex items-center gap-1.5";
+      } else {
+        if (isError) {
+          saveStatus.innerHTML = `
+            <span class="w-2 h-2 rounded-full bg-red-500"></span>
+            ${text}
+          `;
+          saveStatus.className = "text-xs text-red-200 bg-red-800/50 px-2.5 py-1 rounded-full border border-red-700 flex items-center gap-1.5";
+        } else {
+          saveStatus.innerHTML = `
+            <span class="w-2 h-2 rounded-full bg-green-400"></span>
+            ${text}
+          `;
+          saveStatus.className = "text-xs text-indigo-200 bg-indigo-800/50 px-2.5 py-1 rounded-full border border-indigo-700 flex items-center gap-1.5";
+        }
+      }
+    };
+
+  </script>
+</body>
+</html>
